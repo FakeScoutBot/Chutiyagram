@@ -5,6 +5,7 @@ import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BuildVars;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.SharedConfig;
+import org.telegram.messenger.VoiceChanger;
 import org.webrtc.ContextUtils;
 import org.webrtc.VideoSink;
 
@@ -92,6 +93,7 @@ public class NativeInstance {
         instance.audioLevelsCallback = audioLevelsCallback;
         instance.unknownParticipantsCallback = unknownParticipantsCallback;
         instance.isGroup = true;
+        VoiceChanger.syncCallState();
         instance.nativePtr = makeGroupNativeInstance(instance, logPath, SharedConfig.disableVoiceAudioEffects, videoCapturer, screencast, noiseSupression, isConference, audioDeviceMode, referenceEngine, dred.weightsPath, dred.fixedPacketLossPercent, dred.receiveEnabled);
         return instance;
     }

@@ -25,7 +25,9 @@ set(TGCALLS_SOURCES
         tgcalls/tgcalls/desktop_capturer/DesktopCaptureSource.cpp
         tgcalls/tgcalls/desktop_capturer/DesktopCaptureSourceHelper.cpp
         tgcalls/tgcalls/desktop_capturer/DesktopCaptureSourceManager.cpp
-        tgcalls/tgcalls/group/GroupAudioCapturePostProcessor.cpp
+        # Scout overlay: patched copy of upstream's postprocessor (voice changer) + pitch shifter
+        scout_voip/group/GroupAudioCapturePostProcessor.cpp
+        scout_voip/group/VoicePitchShifter.cpp
         tgcalls/tgcalls/group/GroupExternalAudio.cpp
         tgcalls/tgcalls/group/GroupFrameTransformer.cpp
         tgcalls/tgcalls/group/GroupFrameTransformerTest.cpp
