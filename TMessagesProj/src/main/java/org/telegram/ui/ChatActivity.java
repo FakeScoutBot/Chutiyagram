@@ -613,7 +613,6 @@ public class ChatActivity extends BaseFragment implements
     private ChatMessageCell pollHintCell;
     private int pollHintX;
     private int pollHintY;
-    private int appliedDeletedStyleVersion = SharedConfig.deletedStyleVersion;
     private HintView2 voiceHintTextView;
     private HintView2 noSoundHintView;
     private HintView2 forwardHintView;
@@ -31308,12 +31307,6 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public void onResume() {
         super.onResume();
-        if (appliedDeletedStyleVersion != SharedConfig.deletedStyleVersion) {
-            appliedDeletedStyleVersion = SharedConfig.deletedStyleVersion;
-            if (chatAdapter != null) {
-                chatAdapter.notifyDataSetChanged(false);
-            }
-        }
         checkShowBlur(false);
         activityResumeTime = System.currentTimeMillis();
         if (wasPaused && currentUser != null && currentUser.bot && chatMode == MODE_DEFAULT) {
