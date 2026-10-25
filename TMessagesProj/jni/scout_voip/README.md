@@ -4,7 +4,7 @@ Patched copy of `tgcalls/group/GroupAudioCapturePostProcessor.{h,cpp}` (voice ch
 plus `VoicePitchShifter.{h,cpp}`. Upstream moved tgcalls into the submodule
 `TMessagesProj/jni/tgcalls`, so we keep our changes here instead of editing the submodule.
 
-- Based on TelegramMessenger/tgcalls @ ccbb57965020768c94f5b205ea08547a7e0fe49d
+- Based on TelegramMessenger/tgcalls @ 1398c1648f52666b3249111ec3c5b531946e41e4 (postprocessor identical to ccbb579)
 - `scout_voip` MUST stay first in `target_include_directories(tgcalls ...)` so that
   `#include "group/GroupAudioCapturePostProcessor.h"` inside the submodule resolves to this copy
   (otherwise the class layout differs between translation units -> memory corruption).
