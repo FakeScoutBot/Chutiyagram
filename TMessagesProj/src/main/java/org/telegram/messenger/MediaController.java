@@ -4624,9 +4624,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
     }
 
     public static boolean shouldUseAudioRecorderV2(int account) {
-        // Scout: the Voice Changer for voice messages is hooked into the legacy recordRunnable
-        // pipeline only. The V2 recorder (AudioRecordingSession) bypasses it, so always use legacy.
-        return false;
+        return SharedSettings.audioRecorderV2Enabled.isSet() ?
+            SharedSettings.audioRecorderV2Enabled.get() :
+            !MessagesController.getInstance(account).config.audioRecorderV2Disabled.get();
     }
 
     private void startRecordingV2(
