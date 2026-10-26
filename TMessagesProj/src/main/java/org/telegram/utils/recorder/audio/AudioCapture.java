@@ -11,6 +11,8 @@ import android.os.SystemClock;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import org.telegram.messenger.VoiceChanger;
+
 import java.io.File;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -75,6 +77,11 @@ final class AudioCapture {
             .order(ByteOrder.nativeOrder());
     private AudioRecorderNative encoder;
     private AudioNoiseSuppressor noiseSuppressor;
+    // Scout Voice Changer: pitch shifts the PCM after noise suppression, right before Opus encoding.
+    // Used from the encoder thread only. voiceFrame re-frames the variable sized shifter output into 20 ms frames.
+    private VoiceChanger voiceChanger;
+    private final ByteBuffer voiceFrame = ByteBuffer.allocateDirect(FRAME_BYTES)
+            .order(ByteOrder.nativeOrder());
     private Exception encoderFailure;
     private boolean encodingFinished;
     private long lastFlushMs;
@@ -250,6 +257,12 @@ final class AudioCapture {
                             + ", captureFrameSamples=" + FRAME_SAMPLES);
                 }
             }
+            // Snapshot of the Voice Changer settings; every pause/resume starts a new AudioCapture, so it is re-read
+            // there. The retained prefix is re-encoded natively from the already shifted file and is not shifted twice.
+            voiceChanger = VoiceChanger.createIfEnabled(SAMPLE_RATE);
+            if (voiceChanger != null) {
+                diagnostics.log("Voice changer started: sampleRate=" + SAMPLE_RATE);
+            }
             long initialFileSize = encoder.flush();
             diagnostics.log("Opus encoder started: prefix="
                     + (prefixFile == null ? "none" : prefixFile.getName()
@@ -331,8 +344,46 @@ final class AudioCapture {
             frameBuffer.position(0);
             frameBuffer.limit(byteCount);
         }
-        if (encoder == null || encoder.writeFrame(frameBuffer, byteCount) == 0) {
+        if (voiceChanger != null) {
+            frameBuffer.position(0);
+            frameBuffer.limit(byteCount);
+            appendShifted(voiceChanger.process(frameBuffer, false));
+            return;
+        }
+        writeToEncoder(frameBuffer, byteCount);
+    }
+
+    private void writeToEncoder(@NonNull ByteBuffer frame, int byteCount) {
+        frame.position(0);
+        frame.limit(byteCount);
+        if (encoder == null || encoder.writeFrame(frame, byteCount) == 0) {
             throw new IllegalStateException("Native Opus encoding failed");
+        }
+    }
+
+    /** Collects pitch shifted PCM of arbitrary size and writes it to the encoder in full 20 ms frames. */
+    private void appendShifted(@NonNull ByteBuffer shifted) {
+        while (shifted.hasRemaining()) {
+            int byteCount = Math.min(shifted.remaining(), voiceFrame.remaining());
+            int previousLimit = shifted.limit();
+            shifted.limit(shifted.position() + byteCount);
+            voiceFrame.put(shifted);
+            shifted.limit(previousLimit);
+            if (!voiceFrame.hasRemaining()) {
+                writeToEncoder(voiceFrame, FRAME_BYTES);
+                voiceFrame.clear();
+            }
+        }
+    }
+
+    /** Drains the shifter tail and the last partial frame. Called once, when capture has ended. */
+    private void flushVoiceChanger() {
+        if (voiceChanger == null) return;
+        appendShifted(voiceChanger.process(ByteBuffer.allocateDirect(0), true));
+        int pending = voiceFrame.position();
+        if (pending > 0) {
+            writeToEncoder(voiceFrame, pending);
+            voiceFrame.clear();
         }
     }
 
@@ -345,9 +396,16 @@ final class AudioCapture {
                 encodeFrame(frameBuffer.position());
                 frameBuffer.clear();
             }
+            if (failure == null && encoder != null) {
+                flushVoiceChanger();
+            }
         } catch (Throwable error) {
             failure = asException(error);
         } finally {
+            if (voiceChanger != null) {
+                voiceChanger.release();
+                voiceChanger = null;
+            }
             if (noiseSuppressor != null) {
                 noiseSuppressor.recycle();
                 noiseSuppressor = null;
