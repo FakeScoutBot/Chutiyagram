@@ -4545,6 +4545,19 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             replyToMsg = replyQuote.message;
         }
 
+        // Scout: a reply to a deleted (locally kept) message becomes an AyuGram style quote instead of a real reply
+        if (replyToMsg != null && ScoutPseudoReply.isApplicable(currentAccount, replyToMsg, peer)) {
+            if (richMessage == null) {
+                final String pseudoGroupKey = params != null && params.containsKey("groupId") ? params.get("groupId") : null;
+                final ScoutPseudoReply.Result pseudo = ScoutPseudoReply.apply(currentAccount, message, caption, photo, document, pseudoGroupKey, peer, replyQuote, replyToMsg, entities);
+                message = pseudo.message;
+                caption = pseudo.caption;
+                entities = pseudo.entities;
+            }
+            replyToMsg = replyToTopMsg;
+            replyQuote = null;
+        }
+
         String originalPath = null;
         if (params != null && params.containsKey("originalPath")) {
             originalPath = params.get("originalPath");
