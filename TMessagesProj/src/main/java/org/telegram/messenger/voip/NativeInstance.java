@@ -82,6 +82,7 @@ public class NativeInstance {
         instance.persistentStateFilePath = path;
         instance.audioLevelsCallback = audioLevelsCallback;
         float aspectRatio = Math.min(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y) / (float) Math.max(AndroidUtilities.displaySize.x, AndroidUtilities.displaySize.y);
+        VoiceChanger.syncCallState();
         instance.nativePtr = makeNativeInstance(version, instance, config, path, endpoints, proxy, networkType, encryptionKey, remoteSink, videoCapturer, aspectRatio, audioDeviceMode, opusDnnWeightsPath);
         return instance;
     }

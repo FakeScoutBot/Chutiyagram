@@ -62,7 +62,7 @@ public class VoiceChangerActivity extends BaseFragment {
         items.add(UItem.asHeader("Voice Changer"));
         items.add(UItem.asCheck(ID_VOICE_CHANGER, "Voice Changer").setChecked(SharedConfig.voiceChangerEnabled));
         items.add(UItem.asCustom(pitchCell, PITCH_CELL_HEIGHT_DP));
-        items.add(UItem.asShadow("Changes your voice in voice messages. Lower values make your voice deeper, higher values make it higher."));
+        items.add(UItem.asShadow("Changes your voice in voice messages, round video messages, calls and video chats. Lower values make your voice deeper, higher values make it higher."));
     }
 
     private void onItemClick(UItem item, View view, int position, float x, float y) {

@@ -14,6 +14,10 @@ import android.view.Surface;
 
 import androidx.annotation.NonNull;
 
+import org.telegram.messenger.FileLog;
+import org.telegram.messenger.VoiceChanger;
+import org.telegram.messenger.VoiceChangerStream;
+
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -55,6 +59,10 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
     private Surface videoInputSurface;
     private Thread videoDrainThread;
     private Thread audioThread;
+    // Voice changer (audio thread only). Created from the settings at the moment recording starts.
+    private VoiceChanger voiceChanger;
+    private VoiceChangerStream voiceStream;
+    private final VoiceChangerStream.Source voiceSource = (buffer, size) -> audioRecord.read(buffer, size);
     private Runnable audioReadyListener;
     private Runnable videoReadyListener;
     private volatile boolean stopping;
@@ -381,6 +389,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
         long audioBasePtsUs = Long.MIN_VALUE;
         boolean inputEnded = false;
         boolean outputEnded = false;
+        startVoiceChanger();
         try {
             while (!outputEnded && !workersAbandoned) {
                 outputEnded = drainAudioOutput(info, inputEnded ? CODEC_TIMEOUT_US : 0);
@@ -388,6 +397,20 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
                 int index = audioCodec.dequeueInputBuffer(CODEC_TIMEOUT_US);
                 if (index < 0) continue;
                 if (stopping) {
+                    if (voiceStream != null && audioBasePtsUs != Long.MIN_VALUE) {
+                        // Hand over the audio the pitch shifter still holds back, so the track keeps its full length.
+                        ByteBuffer tailBuffer = audioCodec.getInputBuffer(index);
+                        if (tailBuffer != null) {
+                            tailBuffer.clear();
+                            int tailBytes = voiceStream.drainTail(tailBuffer, AUDIO_BYTES_PER_INPUT);
+                            if (tailBytes > 0) {
+                                long tailPtsUs = audioBasePtsUs + framesToDurationUs(submittedFrames);
+                                audioCodec.queueInputBuffer(index, 0, tailBytes, tailPtsUs, 0);
+                                submittedFrames += tailBytes / AUDIO_BYTES_PER_FRAME;
+                                continue;
+                            }
+                        }
+                    }
                     long ptsUs = audioBasePtsUs == Long.MIN_VALUE ? 0 : audioBasePtsUs + framesToDurationUs(submittedFrames);
                     audioCodec.queueInputBuffer(index, 0, 0, ptsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                     inputEnded = true;
@@ -399,7 +422,9 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
                     continue;
                 }
                 buffer.clear();
-                int bytesRead = audioRecord.read(
+                int bytesRead = voiceStream != null
+                        ? voiceStream.read(voiceSource, buffer, Math.min(buffer.remaining(), AUDIO_BYTES_PER_INPUT))
+                        : audioRecord.read(
                         buffer,
                         Math.min(buffer.remaining(), AUDIO_BYTES_PER_INPUT)
                 );
@@ -420,7 +445,9 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
                 }
                 int framesRead = bytesRead / AUDIO_BYTES_PER_FRAME;
                 if (audioBasePtsUs == Long.MIN_VALUE) {
-                    audioBasePtsUs = resolveAudioBasePtsUs(framesRead);
+                    // With the voice changer the first buffer is only delivered after a few microphone reads,
+                    // so the read-completion fallback must account for every frame captured so far.
+                    audioBasePtsUs = resolveAudioBasePtsUs(voiceStream != null ? (int) (voiceStream.getRawBytes() / AUDIO_BYTES_PER_FRAME) : framesRead);
                     diagnostics.log("first audio input: basePtsUs=" + audioBasePtsUs
                             + ", frames=" + framesRead
                             + ", timestampSource="
@@ -436,6 +463,7 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
             if (!stopping) reportError(e);
             else diagnostics.error("audio capture failed while stopping", e);
         } finally {
+            releaseVoiceChanger();
             onWorkerExited();
         }
     }
@@ -450,6 +478,27 @@ final class RoundVideoCodecRecorder implements RoundVideoGlProcessor.FrameTiming
         if (release) {
             diagnostics.log("deferred codec release: encoder threads exited");
             release();
+        }
+    }
+
+    private void startVoiceChanger() {
+        voiceChanger = VoiceChanger.createIfEnabled(AUDIO_SAMPLE_RATE);
+        voiceStream = null;
+        if (voiceChanger != null) {
+            voiceStream = new VoiceChangerStream(voiceChanger::process, AUDIO_BYTES_PER_INPUT);
+            diagnostics.log("voice changer active for round video audio");
+        }
+    }
+
+    private void releaseVoiceChanger() {
+        voiceStream = null;
+        if (voiceChanger != null) {
+            try {
+                voiceChanger.release();
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+            voiceChanger = null;
         }
     }
 
