@@ -15753,6 +15753,7 @@ public class MessagesStorage extends BaseController {
                     // a too long channel difference wipes the channel history, keep a copy to put the message back (see overwriteChannel)
                     DeletedMessagesStore.getInstance(currentAccount).saveMessageData(did, mid, message);
                 }
+                ScoutDeletedMediaDownloader.download(currentAccount, message);
                 if (result == null) {
                     result = new LongSparseArray<>();
                 }
