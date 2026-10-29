@@ -424,8 +424,6 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
         private TL_iv.pageBlockRelatedArticles parent;
     }
 
-    private int detailsOpenAnchorY = org.telegram.ui.Components.ScoutDetailsOpen.NONE;
-
     private static class TL_pageBlockDetailsChild extends TL_iv.PageBlock {
         private TL_iv.PageBlock parent;
         private TL_iv.PageBlock block;
@@ -4327,10 +4325,6 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                         TL_iv.pageBlockDetails pageBlockDetails = (TL_iv.pageBlockDetails) pageBlock;
                         pageBlockDetails.open = !pageBlockDetails.open;
 
-                        if (pageBlockDetails.open) {
-                            detailsOpenAnchorY = view.getBottom();
-                            AndroidUtilities.runOnUIThread(() -> detailsOpenAnchorY = org.telegram.ui.Components.ScoutDetailsOpen.NONE, 400);
-                        }
                         int oldCount = adapter.getItemCount();
                         adapter.updateRows();
                         int newCount = adapter.getItemCount();
@@ -15068,21 +15062,7 @@ public class ArticleViewer extends IArticleViewer implements NotificationCenter.
                 listView.setPadding(0, dp(56), 0, 0);
                 listView.setTopGlowOffset(dp(56));
             }
-            final DefaultItemAnimator detailsAnimator = new DefaultItemAnimator() {
-                @Override
-                public boolean animateAdd(RecyclerView.ViewHolder holder) {
-                    final boolean result = super.animateAdd(holder);
-                    org.telegram.ui.Components.ScoutDetailsOpen.slideFromAnchor(holder, detailsOpenAnchorY, getAddDuration());
-                    return result;
-                }
-                @Override
-                public void endAnimation(RecyclerView.ViewHolder item) {
-                    org.telegram.ui.Components.ScoutDetailsOpen.cancel(item.itemView);
-                    super.endAnimation(item);
-                }
-            };
-            detailsAnimator.setDelayAnimations(false);
-            listView.setItemAnimator(detailsAnimator);
+            ((DefaultItemAnimator) listView.getItemAnimator()).setDelayAnimations(false);
             listView.setAdapter(adapter = new WebpageAdapter(context, sheet != null && sheet.halfSize()));
             listView.setLayoutManager(layoutManager = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
             listView.setOnScrollListener(new RecyclerView.OnScrollListener() {
