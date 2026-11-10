@@ -120,6 +120,10 @@ public class DeleteMessagesBottomSheet extends BottomSheetWithRecyclerListView {
     private static final int OPTION_DELETE_REACTIONS = 102;
     private static final int OPTION_BAN_FROM_COMMUNITY = 103;
     private static final int OPTION_BAN_FROM_COMMUNITY_INFO = 104;
+    private static final int OPTION_KEEP_LOCALLY = 105;
+
+    // the deleted messages stay in this chat, marked as deleted (see MessagesController.deleteMessagesKeepLocally)
+    private boolean keepLocally;
 
     private class Action {
         int type;
@@ -738,6 +742,10 @@ public class DeleteMessagesBottomSheet extends BottomSheetWithRecyclerListView {
         }
     }
 
+    private boolean canKeepLocally() {
+        return !isReactionOnlyMode && mode != ChatActivity.MODE_SCHEDULED && mode != ChatActivity.MODE_SAVED && mode != ChatActivity.MODE_QUICK_REPLIES && mode != ChatActivity.MODE_WELCOME_MESSAGES;
+    }
+
     private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
         if (messages == null) {
             return;
@@ -745,6 +753,9 @@ public class DeleteMessagesBottomSheet extends BottomSheetWithRecyclerListView {
 
         items.add(UItem.asSpace(dp(12)));
         items.add(UItem.asHeader(getString(R.string.DeleteAdditionalActions)));
+        if (canKeepLocally()) {
+            items.add(UItem.asRoundCheckbox(OPTION_KEEP_LOCALLY, "Keep locally").setChecked(keepLocally));
+        }
         fillAction(items, report);
 
         if (isSingleUsersMode) {
@@ -1033,6 +1044,8 @@ public class DeleteMessagesBottomSheet extends BottomSheetWithRecyclerListView {
                 } else if (item.id == RIGHT_SEND_POLLS) {
                     bannedRights.send_polls = !bannedRights.send_polls;
                     onRestrictionsChanged();
+                } else if (item.id == OPTION_KEEP_LOCALLY) {
+                    keepLocally = !keepLocally;
                 } else if (item.id == OPTION_DELETE_MESSAGES) {
                     restrictUserDeleteAllMessages = !restrictUserDeleteAllMessages;
                     onDeleteAllChanged();
@@ -1126,10 +1139,18 @@ public class DeleteMessagesBottomSheet extends BottomSheetWithRecyclerListView {
             }
         } else {
             if (!supergroupMessageIds.isEmpty()) {
-                MessagesController.getInstance(currentAccount).deleteMessages(supergroupMessageIds, null, null, -inChat.id, topicId, false, mode);
+                if (keepLocally && canKeepLocally()) {
+                    MessagesController.getInstance(currentAccount).deleteMessagesKeepLocally(supergroupMessageIds, null, null, -inChat.id, topicId, false, mode);
+                } else {
+                    MessagesController.getInstance(currentAccount).deleteMessages(supergroupMessageIds, null, null, -inChat.id, topicId, false, mode);
+                }
             }
             if (!groupMessageIds.isEmpty()) {
-                MessagesController.getInstance(currentAccount).deleteMessages(groupMessageIds, null, null, mergeDialogId, topicId, true, mode);
+                if (keepLocally && canKeepLocally()) {
+                    MessagesController.getInstance(currentAccount).deleteMessagesKeepLocally(groupMessageIds, null, null, mergeDialogId, topicId, true, mode);
+                } else {
+                    MessagesController.getInstance(currentAccount).deleteMessages(groupMessageIds, null, null, mergeDialogId, topicId, true, mode);
+                }
             }
         }
 
