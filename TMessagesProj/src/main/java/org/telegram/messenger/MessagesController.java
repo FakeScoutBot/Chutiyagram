@@ -7346,22 +7346,6 @@ public class MessagesController extends BaseController implements NotificationCe
         }
     }
 
-    private void deleteMessagesLocally(long dialogId, ArrayList<Integer> messages, long channelId, boolean forAll, int topicId) {
-        if (channelId == 0) {
-            for (int a = 0; a < messages.size(); a++) {
-                Integer id = messages.get(a);
-                MessageObject obj = dialogMessagesByIds.get(id);
-                if (obj != null) {
-                    obj.deleted = true;
-                }
-            }
-        } else {
-            markDialogMessageAsDeleted(dialogId, messages);
-        }
-        getMessagesStorage().markMessagesAsDeleted(dialogId, messages, true, forAll, 0, topicId);
-        getMessagesStorage().updateDialogsWithDeletedMessages(dialogId, channelId, messages, null);
-    }
-
     public void deleteMessages(ArrayList<Integer> messages, ArrayList<Long> randoms, TLRPC.EncryptedChat encryptedChat, long dialogId, int topicId, boolean forAll, int mode) {
         deleteMessages(messages, randoms, encryptedChat, dialogId, forAll, mode, false, 0, null, topicId);
     }
@@ -7375,18 +7359,6 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void deleteMessages(ArrayList<Integer> messages, ArrayList<Long> randoms, TLRPC.EncryptedChat encryptedChat, long dialogId, boolean forAll, int mode, boolean cacheOnly, long taskId, TLObject taskRequest, int topicId, boolean movedToScheduled, int movedToScheduledMessageId) {
-        deleteMessages(messages, randoms, encryptedChat, dialogId, forAll, mode, cacheOnly, taskId, taskRequest, topicId, movedToScheduled, movedToScheduledMessageId, false);
-    }
-
-    /**
-     * The delete dialog's "Keep locally": the messages are deleted on the server as usual, but the ones that can be kept stay in
-     * the local history, marked as deleted exactly like a message that somebody else deleted.
-     */
-    public void deleteMessagesKeepLocally(ArrayList<Integer> messages, ArrayList<Long> randoms, TLRPC.EncryptedChat encryptedChat, long dialogId, int topicId, boolean forAll, int mode) {
-        deleteMessages(messages, randoms, encryptedChat, dialogId, forAll, mode, false, 0, null, topicId, false, 0, true);
-    }
-
-    public void deleteMessages(ArrayList<Integer> messages, ArrayList<Long> randoms, TLRPC.EncryptedChat encryptedChat, long dialogId, boolean forAll, int mode, boolean cacheOnly, long taskId, TLObject taskRequest, int topicId, boolean movedToScheduled, int movedToScheduledMessageId, boolean keepLocally) {
         final boolean scheduled = mode == ChatActivity.MODE_SCHEDULED;
         final boolean quickReplies = mode == ChatActivity.MODE_QUICK_REPLIES;
         final boolean welcomeMessages = mode == ChatActivity.MODE_WELCOME_MESSAGES;
@@ -7420,26 +7392,22 @@ public class MessagesController extends BaseController implements NotificationCe
                 getMessagesStorage().markMessagesAsDeleted(dialogId, messages, true, false, ChatActivity.MODE_QUICK_REPLIES, topicId);
             } else if (welcomeMessages) {
                 getMessagesStorage().markMessagesAsDeleted(dialogId, messages, true, false, ChatActivity.MODE_WELCOME_MESSAGES, topicId);
-            } else if (keepLocally) {
-                // the storage queue decides which of them can be kept, only the rest is removed from the history
-                final ArrayList<Integer> allIds = new ArrayList<>(messages);
-                final long finalChannelId = channelId;
-                getMessagesStorage().getStorageQueue().postRunnable(() -> {
-                    ArrayList<Integer> remaining = splitPreservedDeletes(dialogId, allIds, finalChannelId, true);
-                    if (remaining == null || remaining.isEmpty()) {
-                        return;
-                    }
-                    AndroidUtilities.runOnUIThread(() -> {
-                        deleteMessagesLocally(dialogId, remaining, finalChannelId, forAll, topicId);
-                        getNotificationCenter().postNotificationName(NotificationCenter.messagesDeleted, remaining, finalChannelId, false, false, movedToScheduled, movedToScheduledMessageId);
-                    });
-                });
             } else {
-                deleteMessagesLocally(dialogId, messages, channelId, forAll, topicId);
+                if (channelId == 0) {
+                    for (int a = 0; a < messages.size(); a++) {
+                        Integer id = messages.get(a);
+                        MessageObject obj = dialogMessagesByIds.get(id);
+                        if (obj != null) {
+                            obj.deleted = true;
+                        }
+                    }
+                } else {
+                    markDialogMessageAsDeleted(dialogId, messages);
+                }
+                getMessagesStorage().markMessagesAsDeleted(dialogId, messages, true, forAll, 0, topicId);
+                getMessagesStorage().updateDialogsWithDeletedMessages(dialogId, channelId, messages, null);
             }
-            if (!keepLocally || scheduled || quickReplies || welcomeMessages) {
-                getNotificationCenter().postNotificationName(NotificationCenter.messagesDeleted, messages, channelId, scheduled, false, movedToScheduled, movedToScheduledMessageId);
-            }
+            getNotificationCenter().postNotificationName(NotificationCenter.messagesDeleted, messages, channelId, scheduled, false, movedToScheduled, movedToScheduledMessageId);
         } else {
             if (taskRequest instanceof TLRPC.TL_channels_deleteMessages) {
                 channelId = ((TLRPC.TL_channels_deleteMessages) taskRequest).channel.channel_id;
@@ -15997,28 +15965,10 @@ public class MessagesController extends BaseController implements NotificationCe
 
     // Storage queue only. Records the kept messages in DeletedMessagesStore and fills `preserve`.
     private void classifyDeletedMessages(LongSparseArray<ArrayList<Integer>> deleted, PreservedDeletes preserve) {
-        if (deleted == null) {
-            return;
-        }
-        if (!SharedConfig.keepDeletedMessages) {
-            // a server echo of a delete that was made with "Keep locally" must not remove the kept message
-            for (int a = 0, size = deleted.size(); a < size; a++) {
-                long key = deleted.keyAt(a);
-                ArrayList<Integer> mids = deleted.valueAt(a);
-                if (key == 0 || mids == null) {
-                    continue;
-                }
-                HashSet<Integer> kept = new HashSet<>();
-                for (int b = 0, size2 = mids.size(); b < size2; b++) {
-                    if (DeletedMessagesStore.getInstance(currentAccount).isDeleted(key, mids.get(b))) {
-                        kept.add(mids.get(b));
-                    }
-                }
-                if (!kept.isEmpty()) {
-                    preserve.midsByKey.put(key, kept);
-                }
+        if (deleted == null || !SharedConfig.keepDeletedMessages) {
+            if (deleted != null) {
+                FileLog.d("KeepDeleted: delete update ignored, keepDeletedMessages is off");
             }
-            FileLog.d("KeepDeleted: delete update ignored, keepDeletedMessages is off");
             return;
         }
         for (int a = 0, size = deleted.size(); a < size; a++) {
@@ -16078,12 +16028,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
     // Storage queue only. Returns the ids that still have to be deleted, and announces the kept ones.
     private ArrayList<Integer> splitPreservedDeletes(long dialogId, ArrayList<Integer> ids, long channelId) {
-        return splitPreservedDeletes(dialogId, ids, channelId, false);
-    }
-
-    // force: the user asked to keep these (delete dialog, "Keep locally"), whatever the Keep Deleted Messages switch says
-    private ArrayList<Integer> splitPreservedDeletes(long dialogId, ArrayList<Integer> ids, long channelId, boolean force) {
-        if (!force && !SharedConfig.keepDeletedMessages || ids == null || ids.isEmpty()) {
+        if (!SharedConfig.keepDeletedMessages || ids == null || ids.isEmpty()) {
             return ids;
         }
         LongSparseArray<ArrayList<Integer>> byDialog = getMessagesStorage().findPreservableDeletedMessages(dialogId, ids);

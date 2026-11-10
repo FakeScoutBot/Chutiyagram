@@ -7839,8 +7839,6 @@ public class AlertsCreator {
         }
 
         final boolean[] deleteForAll = new boolean[1];
-        final boolean[] keepLocally = new boolean[1];
-        final FrameLayout[] checksFrame = new FrameLayout[1];
         boolean canRevokeInbox = user != null && MessagesController.getInstance(currentAccount).canRevokePmInbox;
         int revokeTimeLimit;
         if (user != null) {
@@ -7990,7 +7988,6 @@ public class AlertsCreator {
                     cell12.setChecked(deleteForAll[0], true);
                 });
                 builder.setView(frameLayout);
-                checksFrame[0] = frameLayout;
                 builder.setCustomViewOffset(9);
             }
         } else if (!scheduled && !isSavedMessages && !ChatObject.isChannel(chat) && encryptedChat == null) {
@@ -8050,30 +8047,6 @@ public class AlertsCreator {
                     cell1.setChecked(deleteForAll[0], true);
                 });
                 builder.setView(frameLayout);
-                checksFrame[0] = frameLayout;
-                builder.setCustomViewOffset(9);
-            }
-        }
-
-        // Keep locally: the messages are deleted on the server but stay in this chat, marked as deleted
-        final boolean canKeepLocally = !scheduled && !isSavedMessages && !quickReplies && mode != ChatActivity.MODE_WELCOME_MESSAGES && encryptedChat == null;
-        if (canKeepLocally) {
-            CheckBoxCell keepCell = new CheckBoxCell(activity, 1, resourcesProvider);
-            keepCell.setBackgroundDrawable(Theme.getSelectorDrawable(false));
-            keepCell.setText("Keep locally", "", false, false);
-            keepCell.setPadding(LocaleController.isRTL ? dp(16) : dp(8), 0, LocaleController.isRTL ? dp(8) : dp(16), 0);
-            keepCell.setOnClickListener(v -> {
-                CheckBoxCell c = (CheckBoxCell) v;
-                keepLocally[0] = !keepLocally[0];
-                c.setChecked(keepLocally[0], true);
-            });
-            if (checksFrame[0] != null) {
-                // right below the "Also delete for" row
-                checksFrame[0].addView(keepCell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.TOP | Gravity.LEFT, 0, 48, 0, 0));
-            } else {
-                FrameLayout keepFrame = new FrameLayout(activity);
-                keepFrame.addView(keepCell, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.TOP | Gravity.LEFT, 0, 0, 0, 0));
-                builder.setView(keepFrame);
                 builder.setCustomViewOffset(9);
             }
         }
@@ -8119,11 +8092,7 @@ public class AlertsCreator {
                     thisDialogId = mergeDialogId;
                 }
                 if (!ids.isEmpty()) {
-                    if (keepLocally[0]) {
-                        MessagesController.getInstance(currentAccount).deleteMessagesKeepLocally(ids, random_ids, encryptedChat, thisDialogId, topicId, deleteForAll[0], mode);
-                    } else {
-                        MessagesController.getInstance(currentAccount).deleteMessages(ids, random_ids, encryptedChat, thisDialogId, topicId, deleteForAll[0], mode);
-                    }
+                    MessagesController.getInstance(currentAccount).deleteMessages(ids, random_ids, encryptedChat, thisDialogId, topicId, deleteForAll[0], mode);
                 }
                 for (MessageObject msg: ephemeralMessages) {
                     MessagesController.getInstance(currentAccount).deleteEphemeralMessage(thisDialogId, topicId, msg);
@@ -8144,12 +8113,7 @@ public class AlertsCreator {
                             }
                         }
                     }
-                    final long targetDialogId = (a == 1 && mergeDialogId != 0) ? mergeDialogId : thisDialogId;
-                    if (keepLocally[0]) {
-                        MessagesController.getInstance(currentAccount).deleteMessagesKeepLocally(ids, random_ids, encryptedChat, targetDialogId, topicId, deleteForAll[0], mode);
-                    } else {
-                        MessagesController.getInstance(currentAccount).deleteMessages(ids, random_ids, encryptedChat, targetDialogId, topicId, deleteForAll[0], mode);
-                    }
+                    MessagesController.getInstance(currentAccount).deleteMessages(ids, random_ids, encryptedChat, (a == 1 && mergeDialogId != 0) ? mergeDialogId : thisDialogId, topicId, deleteForAll[0], mode);
                     selectedMessages[a].clear();
                 }
             }
