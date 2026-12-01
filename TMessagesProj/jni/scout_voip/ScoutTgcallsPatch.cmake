@@ -39,11 +39,11 @@ function(scout_patch_tgcalls_source SOURCE OUT_VAR LABEL MODE)
 
     if(MODE STREQUAL "APM_BUILDER")
         # Since the 13.4.0 upstream update the engines build their audio processing as
-        # webrtc::BuiltinAudioProcessingBuilder().Build(env); the helper returns that builder with the capture
+        # webrtc::BuiltinAudioProcessingBuilder().Build(env); the helper does the same Build(env) with the capture
         # post-processor already installed.
         scout_replace_once(content
-            "webrtc::BuiltinAudioProcessingBuilder()"
-            "tgcalls::scoutVoiceChangerAudioProcessingBuilder()"
+            "webrtc::BuiltinAudioProcessingBuilder().Build("
+            "tgcalls::scoutVoiceChangerBuildAudioProcessing("
             "${LABEL}: BuiltinAudioProcessingBuilder")
     else()
         message(FATAL_ERROR "Scout voice changer: unknown patch mode ${MODE}")

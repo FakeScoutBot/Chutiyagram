@@ -71,11 +71,12 @@ private:
     int _sampleRate = 0;
 };
 
-// A webrtc::BuiltinAudioProcessingBuilder with the voice changer installed as capture post-processor.
-inline webrtc::BuiltinAudioProcessingBuilder scoutVoiceChangerAudioProcessingBuilder() {
+// Builds the builtin audio processing with the voice changer installed as capture post-processor.
+// (BuiltinAudioProcessingBuilder is neither copyable nor movable, so it cannot be returned by value.)
+inline auto scoutVoiceChangerBuildAudioProcessing(const webrtc::Environment &env) {
     webrtc::BuiltinAudioProcessingBuilder builder;
     builder.SetCapturePostProcessing(std::make_unique<VoiceChangerCapturePostProcessor>());
-    return builder;
+    return builder.Build(env);
 }
 
 } // namespace tgcalls

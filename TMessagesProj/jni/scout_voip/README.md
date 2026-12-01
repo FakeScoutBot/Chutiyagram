@@ -16,7 +16,7 @@ plus `VoicePitchShifter.{h,cpp}`. Upstream moved tgcalls into the submodule
 
 The 1:1 engines are patched at configure time, on copies in the build directory (the submodule stays untouched):
 
-- `InstanceV2Impl.cpp`, `InstanceV2ReferenceImpl.cpp`: `VoiceChangerCapturePostProcessor` installed via `BuiltinAudioProcessingBuilder::SetCapturePostProcessing` (`scoutVoiceChangerAudioProcessingBuilder()`). The v1 engine (MediaManager) and v2wasm were removed upstream in 13.4.0.
+- `InstanceV2Impl.cpp`, `InstanceV2ReferenceImpl.cpp`: `VoiceChangerCapturePostProcessor` installed via `BuiltinAudioProcessingBuilder::SetCapturePostProcessing` (`scoutVoiceChangerBuildAudioProcessing(env)`). The v1 engine (MediaManager) and v2wasm were removed upstream in 13.4.0.
 - `InstanceV2CompatImpl` is not registered on Android and is not patched.
 
 Every anchor must match exactly once, otherwise CMake stops with an error. After a tgcalls bump, fix the anchors in `ScoutTgcallsPatch.cmake`.
